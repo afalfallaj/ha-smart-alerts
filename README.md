@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/afalfallaj/ha_smart_alert/main/custom_components/smart_alerts/brand/icon.png" alt="logo" width="64"/> Smart Alerts for Home Assistant
+# <img src="https://raw.githubusercontent.com/afalfallaj/ha-smart-alerts/main/custom_components/smart_alerts/brand/icon.png" alt="logo" width="64"/> Smart Alerts for Home Assistant
 
 [![HACS][hacs-badge]][hacs-url]
 [![GitHub Release][release-badge]][release-url]
@@ -42,16 +42,16 @@
 
 | Alerts Overview (Desktop) | Mobile View |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/afalfallaj/ha_smart_alert/main/docs/screenshots/alerts_desktop.png" alt="Smart Alerts Overview (Desktop)" width="560"/> | <img src="https://raw.githubusercontent.com/afalfallaj/ha_smart_alert/main/docs/screenshots/alerts_mobile.png" alt="Smart Alerts Mobile View" width="210"/> |
+| <img src="https://raw.githubusercontent.com/afalfallaj/ha-smart-alerts/main/docs/screenshots/alerts_desktop.png" alt="Smart Alerts Overview (Desktop)" width="560"/> | <img src="https://raw.githubusercontent.com/afalfallaj/ha-smart-alerts/main/docs/screenshots/alerts_mobile.png" alt="Smart Alerts Mobile View" width="210"/> |
 
 ### 3-Step Rule Editor (Watch → Trigger → Notify & Active Schedule)
-<img src="https://raw.githubusercontent.com/afalfallaj/ha_smart_alert/main/docs/screenshots/editor_desktop.png" alt="Smart Alerts 3-Step Rule Editor" width="840"/>
+<img src="https://raw.githubusercontent.com/afalfallaj/ha-smart-alerts/main/docs/screenshots/editor_desktop.png" alt="Smart Alerts 3-Step Rule Editor" width="840"/>
 
 ### Alert History Timeline
-<img src="https://raw.githubusercontent.com/afalfallaj/ha_smart_alert/main/docs/screenshots/history_desktop.png" alt="Smart Alerts History Tab" width="840"/>
+<img src="https://raw.githubusercontent.com/afalfallaj/ha-smart-alerts/main/docs/screenshots/history_desktop.png" alt="Smart Alerts History Tab" width="840"/>
 
 ### Settings, Notification Preview & Device Discovery
-<img src="https://raw.githubusercontent.com/afalfallaj/ha_smart_alert/main/docs/screenshots/settings_desktop.png" alt="Smart Alerts Settings Tab" width="840"/>
+<img src="https://raw.githubusercontent.com/afalfallaj/ha-smart-alerts/main/docs/screenshots/settings_desktop.png" alt="Smart Alerts Settings Tab" width="840"/>
 
 ---
 
@@ -62,7 +62,7 @@
 1. Open **HACS** in your Home Assistant instance.
 2. Go to **Integrations**.
 3. Click the three dots in the top right corner and select **Custom repositories**.
-4. Add `https://github.com/afalfallaj/ha_smart_alert` and select **Integration** as the category.
+4. Add `https://github.com/afalfallaj/ha-smart-alerts` and select **Integration** as the category.
 5. Click **Add**.
 6. Search for **Smart Alerts** and install it.
 7. **Restart Home Assistant**.
@@ -187,10 +187,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Support
 
-- Create an issue on [GitHub Issues](https://github.com/afalfallaj/ha_smart_alert/issues) for bugs or feature requests.
+- Create an issue on [GitHub Issues](https://github.com/afalfallaj/ha-smart-alerts/issues) for bugs or feature requests.
 
 [hacs-badge]: https://img.shields.io/badge/HACS-Custom-41BDF5.svg
 [hacs-url]: https://github.com/hacs/integration
-[release-badge]: https://img.shields.io/github/v/release/afalfallaj/ha_smart_alert
-[release-url]: https://github.com/afalfallaj/ha_smart_alert/releases
-[license-badge]: https://img.shields.io/github/license/afalfallaj/ha_smart_alert
+[release-badge]: https://img.shields.io/github/v/release/afalfallaj/ha-smart-alerts
+[release-url]: https://github.com/afalfallaj/ha-smart-alerts/releases
+[license-badge]: https://img.shields.io/github/license/afalfallaj/ha-smart-alerts
