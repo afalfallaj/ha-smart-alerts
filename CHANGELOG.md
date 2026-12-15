@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v1.0.2] - 2026-12-15
+
+* Update README and manifest links to use the correct repository name
+
 ## [v1.0.1] - 2026-12-15
 
 * first commit
