@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Smart Alerts",
+        "description": "Smart Alerts installs an Admin Manager panel in your sidebar and exposes unified sensor and binary_sensor entities for any dashboard."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Smart Alerts is already configured."
+    }
+  }
+}

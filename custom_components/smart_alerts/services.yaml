@@ -1,0 +1,75 @@
+ack:
+  name: Acknowledge alert
+  description: Acknowledge an active Smart Alert (optionally for a single firing entity) to pause repeat reminders until resolved.
+  fields:
+    alert_id:
+      name: Alert ID
+      description: ID of the alert rule (e.g. high_temperature, low_battery).
+      required: true
+      selector:
+        text:
+    entity_id:
+      name: Entity ID
+      description: Optional entity ID when acknowledging a single firing sensor inside a multi-sensor alert.
+      required: false
+      selector:
+        text:
+    acked:
+      name: Acknowledged
+      description: Set true to acknowledge or false to un-acknowledge.
+      default: true
+      selector:
+        boolean:
+
+snooze:
+  name: Snooze alert
+  description: Temporarily snooze notifications and hide from active dashboard feed.
+  fields:
+    alert_id:
+      name: Alert ID
+      description: ID of the alert rule.
+      required: true
+      selector:
+        text:
+    entity_id:
+      name: Entity ID
+      description: Optional entity ID when snoozing a single firing sensor inside a multi-sensor alert.
+      required: false
+      selector:
+        text:
+    minutes:
+      name: Duration (minutes)
+      description: How long to snooze the alert.
+      default: 120
+      selector:
+        number:
+          min: 5
+          max: 10080
+          unit_of_measurement: min
+
+clear_snooze:
+  name: Clear snooze
+  description: Resume an alert immediately before its snooze expires.
+  fields:
+    alert_id:
+      name: Alert ID
+      required: true
+      selector:
+        text:
+    entity_id:
+      name: Entity ID
+      description: Optional entity ID when clearing snooze for a single sensor.
+      required: false
+      selector:
+        text:
+
+test_device:
+  name: Test notify device
+  description: Send a platform-formatted test alert to any auto-discovered notify service.
+  fields:
+    service:
+      name: Notify service
+      description: Service name such as notify.mobile_app_my_phone.
+      required: true
+      selector:
+        text:

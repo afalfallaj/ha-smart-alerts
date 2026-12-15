@@ -1,0 +1,14 @@
+{
+  "domain": "smart_alerts",
+  "name": "Smart Alerts",
+  "codeowners": ["@afalfallaj"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend", "panel_custom"],
+  "documentation": "https://github.com/afalfallaj/ha_smart_alert",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/afalfallaj/ha_smart_alert/issues",
+  "loggers": ["custom_components.smart_alerts"],
+  "quality_scale": "custom",
+  "requirements": [],
+  "version": "1.0.0"
+}
