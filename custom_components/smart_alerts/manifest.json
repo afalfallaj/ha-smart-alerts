@@ -1,7 +1,9 @@
 {
   "domain": "smart_alerts",
   "name": "Smart Alerts",
-  "codeowners": ["@afalfallaj"],
+  "codeowners": [
+    "@afalfallaj"
+  ],
   "config_flow": true,
   "dependencies": ["http", "frontend", "panel_custom"],
   "documentation": "https://github.com/afalfallaj/ha-smart-alerts",
@@ -10,5 +12,5 @@
   "loggers": ["custom_components.smart_alerts"],
   "quality_scale": "custom",
   "requirements": [],
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
