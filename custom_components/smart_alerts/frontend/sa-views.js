@@ -2,7 +2,7 @@
  * Pure HTML template renderers for Smart Alerts v0.3.0 views and targeted DOM slots.
  */
 
-import { CURATED_ICONS, esc, renderIcon } from "./sa-icons.js?v=1.0.2";
+import { CURATED_ICONS, esc, renderIcon } from "./sa-icons.js?v=1.0.3";
 import {
   DEFAULT_TEMPLATES,
   DELAY_OPTIONS,
@@ -27,7 +27,7 @@ import {
   isHealthCond,
   renderTemplateString,
   shortSummary,
-} from "./sa-model.js?v=1.0.2";
+} from "./sa-model.js?v=1.0.3";
 
 export function renderTopbar(state) {
   const { view, snapshot, draft } = state;

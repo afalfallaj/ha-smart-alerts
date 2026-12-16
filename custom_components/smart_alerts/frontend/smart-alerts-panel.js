@@ -3,7 +3,7 @@
  * Pure ES Module Web Component using persistent Shadow DOM slots & delegated events.
  */
 
-import { esc } from "./sa-icons.js?v=1.0.2";
+import { esc } from "./sa-icons.js?v=1.0.3";
 import {
   ALL_WEEKDAYS,
   DEFAULT_TEMPLATES,
@@ -14,8 +14,8 @@ import {
   normalizeForSave,
   suggestDefaultsFromSelection,
   validateDraft,
-} from "./sa-model.js?v=1.0.2";
-import { STYLES } from "./sa-styles.js?v=1.0.2";
+} from "./sa-model.js?v=1.0.3";
+import { STYLES } from "./sa-styles.js?v=1.0.3";
 import {
   renderAlertLists,
   renderAlertsView,
@@ -30,7 +30,7 @@ import {
   renderPickerResults,
   renderSettingsView,
   renderTopbar,
-} from "./sa-views.js?v=1.0.2";
+} from "./sa-views.js?v=1.0.3";
 
 class SmartAlertsPanel extends HTMLElement {
   constructor() {

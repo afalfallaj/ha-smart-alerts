@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "smart_alerts"
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 DEFAULT_MAX_HISTORY = 50
 
 STORAGE_KEY = "smart_alerts.data"

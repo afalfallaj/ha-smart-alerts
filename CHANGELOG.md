@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v1.0.3] - 2026-12-16
+
+### Features
+* feat: make offline and unknown trigger conditions with phone delay
+
 ## [v1.0.2] - 2026-12-15
 
 * Update README and manifest links to use the correct repository name
