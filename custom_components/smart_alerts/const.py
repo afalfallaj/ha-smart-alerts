@@ -24,6 +24,8 @@ VALUE_TYPE_NUMERIC_BELOW = "numeric_below"
 VALUE_TYPE_BINARY_ON = "binary_on"
 VALUE_TYPE_BINARY_OFF = "binary_off"
 VALUE_TYPE_EXACT_STATE = "exact_state"
+VALUE_TYPE_UNAVAILABLE = "unavailable"
+VALUE_TYPE_UNKNOWN = "unknown"
 
 WEEKDAY_KEYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 

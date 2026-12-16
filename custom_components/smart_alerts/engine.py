@@ -30,6 +30,8 @@ from .const import (
     VALUE_TYPE_EXACT_STATE,
     VALUE_TYPE_NUMERIC_ABOVE,
     VALUE_TYPE_NUMERIC_BELOW,
+    VALUE_TYPE_UNAVAILABLE,
+    VALUE_TYPE_UNKNOWN,
     WEEKDAY_KEYS,
     parse_delay_seconds,
 )
@@ -324,6 +326,9 @@ def evaluate_entity_conditions(
     hyst = max(0.0, float(cfg.get("hysteresis", 0) or 0))
 
     for idx, cond in enumerate(conds):
+        if str(cond.get("value_type") or "") in (VALUE_TYPE_UNAVAILABLE, VALUE_TYPE_UNKNOWN):
+            new_active[idx] = False
+            continue
         trig, rd, rsn = evaluate_condition(
             cond,
             state_str,
@@ -576,6 +581,20 @@ class SmartAlertsEngine:
         )
         est.cond_active = new_cond_active
 
+        conds = [c for c in (cfg.get("conditions") or []) if isinstance(c, dict)]
+        off_conds = [c for c in conds if str(c.get("value_type") or "") == VALUE_TYPE_UNAVAILABLE]
+        unk_conds = [c for c in conds if str(c.get("value_type") or "") == VALUE_TYPE_UNKNOWN]
+        off_mins = (
+            min(max(0, int(float(c.get("threshold") or 0))) for c in off_conds)
+            if off_conds
+            else (max(0, int(cfg.get("offline_mins") or 30)) if cfg.get("watch_offline") else None)
+        )
+        unk_mins = (
+            min(max(0, int(float(c.get("threshold") or 0))) for c in unk_conds)
+            if unk_conds
+            else (max(0, int(cfg.get("unknown_mins") or 30)) if cfg.get("watch_unknown") else None)
+        )
+
         new_active = False
         offline_hit = False
         unknown_hit = False
@@ -584,26 +603,36 @@ class SmartAlertsEngine:
             est.offline_since = None
             est.unknown_since = None
             new_active = True
-        elif is_offline and cfg.get("watch_offline"):
+        elif is_offline and off_mins is not None:
             est.unknown_since = None
-            offline_mins = max(1, int(cfg.get("offline_mins") or 30))
-            if est.offline_since is None:
-                est.offline_since = now_ts
-            if (now_ts - est.offline_since) >= offline_mins * 60:
+            if off_mins == 0:
                 new_active = True
                 offline_hit = True
                 reading = "Offline"
-                reason = f"Unreachable > {offline_mins}m"
-        elif is_unknown and cfg.get("watch_unknown"):
+                reason = "Unavailable / Offline"
+            else:
+                if est.offline_since is None:
+                    est.offline_since = now_ts
+                if (now_ts - est.offline_since) >= off_mins * 60:
+                    new_active = True
+                    offline_hit = True
+                    reading = "Offline"
+                    reason = f"Unreachable > {off_mins}m"
+        elif is_unknown and unk_mins is not None:
             est.offline_since = None
-            unknown_mins = max(1, int(cfg.get("unknown_mins") or 30))
-            if est.unknown_since is None:
-                est.unknown_since = now_ts
-            if (now_ts - est.unknown_since) >= unknown_mins * 60:
+            if unk_mins == 0:
                 new_active = True
                 unknown_hit = True
                 reading = "Unknown"
-                reason = f"Unknown > {unknown_mins}m"
+                reason = "State is Unknown"
+            else:
+                if est.unknown_since is None:
+                    est.unknown_since = now_ts
+                if (now_ts - est.unknown_since) >= unk_mins * 60:
+                    new_active = True
+                    unknown_hit = True
+                    reading = "Unknown"
+                    reason = f"Unknown > {unk_mins}m"
         else:
             est.offline_since = None
             est.unknown_since = None
@@ -633,27 +662,25 @@ class SmartAlertsEngine:
                     delivery=init_delivery,
                     timestamp=now,
                 )
-            health_only = len(cfg.get("conditions") or []) == 0
             self._schedule_push(
                 cfg,
                 eid,
                 est,
                 now_ts=now_ts,
                 is_startup=is_startup,
-                skip_delay=(offline_hit or unknown_hit or health_only),
+                skip_delay=False,
             )
         elif new_active and est.active and is_rule_save:
             est.push_sent = False
             est.acked = False
             await self.store.async_set_runtime(runtime_key(aid, eid), acked=False)
-            health_only = len(cfg.get("conditions") or []) == 0
             self._schedule_push(
                 cfg,
                 eid,
                 est,
                 now_ts=now_ts,
                 is_startup=False,
-                skip_delay=(offline_hit or unknown_hit or health_only),
+                skip_delay=False,
             )
         elif not new_active and est.active:
             await self._transition_entity_clear(cfg, eid, est)

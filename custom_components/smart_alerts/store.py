@@ -15,8 +15,35 @@ from .const import (
     DEFAULT_TEMPLATES,
     STORAGE_KEY,
     STORAGE_VERSION,
+    VALUE_TYPE_UNAVAILABLE,
+    VALUE_TYPE_UNKNOWN,
     WEEKDAY_KEYS,
 )
+
+
+def _migrate_legacy_health_flags(alert: dict[str, Any]) -> dict[str, Any]:
+    """Convert legacy watch_offline/watch_unknown toggles into first-class conditions cleanly."""
+    conds = [dict(c) for c in (alert.get("conditions") or []) if isinstance(c, dict)]
+    vtypes = {str(c.get("value_type") or "") for c in conds}
+    if alert.get("watch_offline") and VALUE_TYPE_UNAVAILABLE not in vtypes:
+        conds.append({
+            "attribute": "",
+            "value_type": VALUE_TYPE_UNAVAILABLE,
+            "threshold": float(max(0, int(alert.get("offline_mins") or 30))),
+            "target_state": "",
+        })
+    if alert.get("watch_unknown") and VALUE_TYPE_UNKNOWN not in vtypes:
+        conds.append({
+            "attribute": "",
+            "value_type": VALUE_TYPE_UNKNOWN,
+            "threshold": float(max(0, int(alert.get("unknown_mins") or 30))),
+            "target_state": "",
+        })
+    out = dict(alert)
+    out["conditions"] = conds
+    out["watch_offline"] = False
+    out["watch_unknown"] = False
+    return out
 
 
 def _clean_max_history(raw: Any) -> int:
@@ -126,7 +153,11 @@ class SmartAlertsStore:
             raw_hist = [h for h in (loaded.get("history") or []) if isinstance(h, dict)]
             self.data = {
                 "settings": cleaned_settings,
-                "alerts": list(loaded.get("alerts") or []),
+                "alerts": [
+                    _migrate_legacy_health_flags(a)
+                    for a in (loaded.get("alerts") or [])
+                    if isinstance(a, dict)
+                ],
                 "runtime": dict(loaded.get("runtime") or {}),
                 "history": raw_hist[:limit],
             }
@@ -189,18 +220,27 @@ class SmartAlertsStore:
         for c in (payload.get("conditions") or []):
             if not isinstance(c, dict):
                 continue
-            conditions.append({
-                "attribute": str(c.get("attribute") or "").strip(),
-                "value_type": str(c.get("value_type") or "numeric_above"),
-                "threshold": float(c.get("threshold", 0) or 0),
-                "target_state": str(c.get("target_state") or "").strip(),
-            })
+            vtype = str(c.get("value_type") or "numeric_above")
+            if vtype in (VALUE_TYPE_UNAVAILABLE, VALUE_TYPE_UNKNOWN):
+                conditions.append({
+                    "attribute": "",
+                    "value_type": vtype,
+                    "threshold": max(0.0, float(c.get("threshold", 0) or 0)),
+                    "target_state": "",
+                })
+            else:
+                conditions.append({
+                    "attribute": str(c.get("attribute") or "").strip(),
+                    "value_type": vtype,
+                    "threshold": float(c.get("threshold", 0) or 0),
+                    "target_state": str(c.get("target_state") or "").strip(),
+                })
 
         rep = str(payload.get("repeat", "30m") or "30m").strip().lower()
         if rep == "global":
             rep = "30m"
 
-        clean = {
+        clean = _migrate_legacy_health_flags({
             "id": aid,
             "name": (payload.get("name") or "Alert").strip(),
             "icon": payload.get("icon") or "mdi:alert-circle-outline",
@@ -221,7 +261,7 @@ class SmartAlertsStore:
             "send_resolved": bool(payload.get("send_resolved", True)),
             "urgent": bool(payload.get("urgent", False)),
             "devices": list(dict.fromkeys(payload.get("devices") or [])),
-        }
+        })
 
         if is_new:
             self.alerts.append(clean)

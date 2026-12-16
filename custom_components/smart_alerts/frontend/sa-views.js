@@ -6,8 +6,8 @@ import { CURATED_ICONS, esc, renderIcon } from "./sa-icons.js?v=1.0.2";
 import {
   DEFAULT_TEMPLATES,
   DELAY_OPTIONS,
+  HEALTH_GRACE_OPTIONS,
   MAX_HISTORY_OPTIONS,
-  OFFLINE_MINS_OPTIONS,
   PLAT_LABEL,
   REPEAT_OPTIONS,
   TEMPLATE_VARS,
@@ -24,6 +24,7 @@ import {
   hasNumericCondition,
   inferUnitForCondition,
   isDirty,
+  isHealthCond,
   renderTemplateString,
   shortSummary,
 } from "./sa-model.js?v=1.0.2";
@@ -699,12 +700,10 @@ export function renderSettingsView(state) {
 
 export function renderLiveSummaryCard(draft, snapshot) {
   const sum = buildHumanSummary(draft.form, snapshot);
-  const healthOnly = !(draft.form.conditions || []).length;
   const opts = [];
   opts.push(`Repeat: ${draft.form.repeat === "off" ? "Off" : `Every ${draft.form.repeat}`}`);
   opts.push(draft.form.send_resolved !== false ? "Resolved ON" : "Resolved OFF");
   if (draft.form.urgent) opts.push("Urgent");
-  if (healthOnly) opts.push("Health-Only");
   if (draft.form.schedule_enabled) opts.push(`Schedule: ${formatScheduleSummary(draft.form)}`);
 
   return `
@@ -829,7 +828,6 @@ export function renderConditionsSection(draft, snapshot) {
   const ents = form.entities || [];
   const discAttrs = discoverAttributes(snapshot, ents);
   const discSet = new Set(discAttrs.map((a) => a.name));
-  const anyHealth = Boolean(form.watch_offline || form.watch_unknown);
   const canSuggestLowText =
     conds.some((c) => !c.attribute && (c.value_type === "numeric_below" || c.value_type === "numeric_above") && analyzeConditionCoverage(snapshot, ents, c).hasNumericAndText) &&
     !conds.some((c) => c.value_type === "exact_state");
@@ -837,12 +835,10 @@ export function renderConditionsSection(draft, snapshot) {
   if (!conds.length) {
     return `
       <div class="sub-box" style="border-style:dashed;text-align:center;align-items:center;padding:16px;gap:10px;">
-        <div style="font-size:13px;font-weight:600;color:${anyHealth ? "var(--sa-text)" : "var(--sa-err)"};">
-          ${anyHealth
-            ? "No value trigger — watching Offline / Unknown health only."
-            : "Add at least one trigger condition below, or turn on Offline / Unknown monitoring."}
+        <div style="font-size:13px;font-weight:600;color:var(--sa-err);">
+          Add at least one trigger condition below.
         </div>
-        <button class="btn-sec" style="min-height:36px;" data-action="cond-add">${renderIcon("plus", 15)} Add value condition</button>
+        <button class="btn-sec" style="min-height:36px;" data-action="cond-add">${renderIcon("plus", 15)} Add condition</button>
       </div>
     `;
   }
@@ -850,13 +846,18 @@ export function renderConditionsSection(draft, snapshot) {
   return `
     <div style="display:flex;flex-direction:column;gap:10px;">
       ${conds.map((c, idx) => {
-        const attr = String(c.attribute || "").trim();
-        const isCustom = Boolean(c.customAttr || (attr && !discSet.has(attr)));
+        const health = isHealthCond(c);
+        const attr = health ? "" : String(c.attribute || "").trim();
+        const isCustom = !health && Boolean(c.customAttr || (attr && !discSet.has(attr)));
         const selVal = isCustom ? "__custom__" : attr;
         const unit = inferUnitForCondition(snapshot, ents, c);
         const cov = analyzeConditionCoverage(snapshot, ents, c);
         const isBin = c.value_type === "binary_on" || c.value_type === "binary_off";
-        const canRemove = conds.length > 1 || anyHealth;
+        const canRemove = conds.length > 1;
+        const graceVal = Math.max(0, Number(c.threshold || 0));
+        const graceOpts = HEALTH_GRACE_OPTIONS.some(([v]) => v === graceVal)
+          ? HEALTH_GRACE_OPTIONS
+          : [...HEALTH_GRACE_OPTIONS, [graceVal, `For ${graceVal} min`]].sort((a, b) => a[0] - b[0]);
 
         return `
           ${idx > 0 ? '<div class="or-sep">OR</div>' : ""}
@@ -864,21 +865,23 @@ export function renderConditionsSection(draft, snapshot) {
             <div class="cond-head">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span style="font-size:11px;font-weight:700;color:var(--sa-muted);text-transform:uppercase;">Condition ${idx + 1}</span>
-                <select class="attr-select ${attr || isCustom ? "active" : ""}" data-cond-attr="${idx}" aria-label="Watch main state or attribute">
-                  <option value="" ${selVal === "" ? "selected" : ""}>Field: State (main)</option>
-                  ${discAttrs.length ? `
-                    <optgroup label="Discovered Attributes">
-                      ${discAttrs.map((a) => `
-                        <option value="${esc(a.name)}" ${selVal === a.name ? "selected" : ""}>
-                          Attr: ${esc(a.name)}${a.total > 1 ? ` (${a.count}/${a.total})` : ""}
-                        </option>
-                      `).join("")}
+                ${!health ? `
+                  <select class="attr-select ${attr || isCustom ? "active" : ""}" data-cond-attr="${idx}" aria-label="Watch main state or attribute">
+                    <option value="" ${selVal === "" ? "selected" : ""}>Field: State (main)</option>
+                    ${discAttrs.length ? `
+                      <optgroup label="Discovered Attributes">
+                        ${discAttrs.map((a) => `
+                          <option value="${esc(a.name)}" ${selVal === a.name ? "selected" : ""}>
+                            Attr: ${esc(a.name)}${a.total > 1 ? ` (${a.count}/${a.total})` : ""}
+                          </option>
+                        `).join("")}
+                      </optgroup>
+                    ` : ""}
+                    <optgroup label="Custom">
+                      <option value="__custom__" ${selVal === "__custom__" ? "selected" : ""}>Custom attribute…</option>
                     </optgroup>
-                  ` : ""}
-                  <optgroup label="Custom">
-                    <option value="__custom__" ${selVal === "__custom__" ? "selected" : ""}>Custom attribute…</option>
-                  </optgroup>
-                </select>
+                  </select>
+                ` : ""}
               </div>
               ${canRemove ? `<button class="cond-del" data-action="cond-del" data-idx="${idx}">Remove</button>` : ""}
             </div>
@@ -898,6 +901,8 @@ export function renderConditionsSection(draft, snapshot) {
                   ["binary_on", "Turns ON"],
                   ["binary_off", "Turns OFF"],
                   ["exact_state", "Matches State"],
+                  ["unavailable", "Unavailable / Offline"],
+                  ["unknown", "State is Unknown"],
                 ].map(([k, l]) => `<option value="${k}" ${c.value_type === k ? "selected" : ""}>${l}</option>`).join("")}
               </select>
               ${c.value_type === "numeric_above" || c.value_type === "numeric_below" ? `
@@ -907,8 +912,20 @@ export function renderConditionsSection(draft, snapshot) {
                 </div>
               ` : c.value_type === "exact_state" ? `
                 <input class="input ${errors[`cond_${idx}`] ? "invalid" : ""}" data-cond-target="${idx}" placeholder="e.g. low, critical, jammed" value="${esc(c.target_state || "")}" />
+              ` : health ? `
+                <select data-cond-grace="${idx}" aria-label="Trigger duration">
+                  ${graceOpts.map(([v, l]) => `<option value="${v}" ${graceVal === v ? "selected" : ""}>${l}</option>`).join("")}
+                </select>
               ` : ""}
             </div>
+
+            ${health ? `
+              <div style="font-size:11.5px;color:var(--sa-muted);">
+                ${c.value_type === "unavailable"
+                  ? "Triggers per sensor when state stays unavailable (Wait before notifying phones in Step 3 also applies)."
+                  : "Triggers per sensor when state reports unknown (Wait before notifying phones in Step 3 also applies)."}
+              </div>
+            ` : ""}
 
             ${c.value_type === "exact_state" ? `
               <div style="font-size:11.5px;color:var(--sa-muted);">Comma-separated values match any (case-insensitive).</div>
@@ -951,7 +968,6 @@ export function renderEditorView(state) {
   const activeSet = activeDeviceSet(snapshot);
   const selectedDevs = (form.devices || []).filter((s) => activeSet.has(s));
   const showHyst = hasNumericCondition(form);
-  const healthOnly = !(form.conditions || []).length;
 
   return `
     <div class="editor-wrap">
@@ -1064,40 +1080,6 @@ export function renderEditorView(state) {
             <div class="sub-box">
               <div class="opt-row">
                 <div>
-                  <div style="font-size:13.5px;font-weight:600;">Warn if Unavailable / Offline</div>
-                  <div style="font-size:12px;color:var(--sa-muted);">Alert per sensor when state becomes unavailable</div>
-                </div>
-                <button class="toggle" data-action="editor-toggle" data-key="watch_offline" data-on="${Boolean(form.watch_offline)}"><span></span></button>
-              </div>
-              ${form.watch_offline ? `
-                <div class="opt-row" style="border-top:1px solid var(--sa-border);padding-top:10px;">
-                  <span style="font-size:13px;color:var(--sa-muted);">Offline Grace Time</span>
-                  <select data-field-int="offline_mins">
-                    ${OFFLINE_MINS_OPTIONS.map((m) => `<option value="${m}" ${Number(form.offline_mins || 30) === m ? "selected" : ""}>${m} min</option>`).join("")}
-                  </select>
-                </div>
-              ` : ""}
-
-              <div class="opt-row" style="border-top:1px solid var(--sa-border);padding-top:10px;">
-                <div>
-                  <div style="font-size:13.5px;font-weight:600;">Warn if State is Unknown</div>
-                  <div style="font-size:12px;color:var(--sa-muted);">Alert per sensor when state reports unknown</div>
-                </div>
-                <button class="toggle" data-action="editor-toggle" data-key="watch_unknown" data-on="${Boolean(form.watch_unknown)}"><span></span></button>
-              </div>
-              ${form.watch_unknown ? `
-                <div class="opt-row" style="border-top:1px solid var(--sa-border);padding-top:10px;">
-                  <span style="font-size:13px;color:var(--sa-muted);">Unknown Grace Time</span>
-                  <select data-field-int="unknown_mins">
-                    ${OFFLINE_MINS_OPTIONS.map((m) => `<option value="${m}" ${Number(form.unknown_mins || 30) === m ? "selected" : ""}>${m} min</option>`).join("")}
-                  </select>
-                </div>
-              ` : ""}
-            </div>
-
-            <div class="sub-box">
-              <div class="opt-row">
-                <div>
                   <div style="font-size:13.5px;font-weight:600;">Active Schedule</div>
                   <div style="font-size:12px;color:var(--sa-muted);">Only trigger alert during specific days and hours</div>
                 </div>
@@ -1173,19 +1155,13 @@ export function renderEditorView(state) {
               }).join("") || '<div style="padding:14px;font-size:13px;color:var(--sa-muted);">No active notification devices available.</div>'}
             </div>
 
-            ${!healthOnly ? `
-              <div>
-                <div class="field-lbl">Wait before notifying phones</div>
-                <div class="chips">
-                  ${DELAY_OPTIONS.map(([lblTxt, val]) => `<button class="chip ${form.delay === val ? "on" : ""}" data-action="pick-delay" data-val="${val}">${lblTxt}</button>`).join("")}
-                </div>
-                <div class="field-help">Must stay triggered this long before pushing (cancels if it clears early).</div>
+            <div>
+              <div class="field-lbl">Wait before notifying phones</div>
+              <div class="chips">
+                ${DELAY_OPTIONS.map(([lblTxt, val]) => `<button class="chip ${form.delay === val ? "on" : ""}" data-action="pick-delay" data-val="${val}">${lblTxt}</button>`).join("")}
               </div>
-            ` : `
-              <div style="font-size:12px;color:var(--sa-muted);background:var(--sa-surface);padding:9px 11px;border-radius:10px;border:1px solid var(--sa-border);">
-                Offline &amp; Unknown grace times in Step 2 control notification delay.
-              </div>
-            `}
+              <div class="field-help">Must stay triggered this long before pushing (cancels if it clears early).</div>
+            </div>
 
             <div class="sub-box">
               <div class="opt-row">

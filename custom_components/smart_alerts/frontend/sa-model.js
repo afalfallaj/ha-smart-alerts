@@ -25,7 +25,21 @@ export const DELAY_OPTIONS = [
   ["5m", "5m"],
   ["10m", "10m"],
   ["30m", "30m"],
+  ["60m", "60m"],
 ];
+
+export const HEALTH_GRACE_OPTIONS = [
+  [0, "Immediately"],
+  [5, "For 5 min"],
+  [10, "For 10 min"],
+  [15, "For 15 min"],
+  [30, "For 30 min"],
+  [60, "For 60 min"],
+];
+
+export function isHealthCond(c) {
+  return c?.value_type === "unavailable" || c?.value_type === "unknown";
+}
 
 export const REPEAT_OPTIONS = [
   ["off", "Off (notify once)"],
@@ -133,6 +147,9 @@ export function inferUnitForCondition(snapshot, entityIds, cond) {
 export function analyzeConditionCoverage(snapshot, entityIds, cond) {
   const total = (entityIds || []).length;
   if (!total) return { kind: "empty", matched: 0, total: 0, nonNumeric: 0, missingAttr: 0, hasNumericAndText: false };
+  if (isHealthCond(cond)) {
+    return { kind: "full", matched: total, total, nonNumeric: 0, missingAttr: 0, hasNumericAndText: false };
+  }
   const map = entityMap(snapshot);
   const isNum = cond.value_type === "numeric_above" || cond.value_type === "numeric_below";
   const attr = String(cond.attribute || "").trim();
@@ -236,17 +253,25 @@ export function createDraft(snapshot, alertId = null) {
   form.entities = Array.isArray(form.entities) ? form.entities : [];
   form.conditions = Array.isArray(form.conditions)
     ? form.conditions.map((c) => ({
-        attribute: String(c.attribute || ""),
+        attribute: isHealthCond(c) ? "" : String(c.attribute || ""),
         value_type: c.value_type || "numeric_above",
         threshold: c.threshold ?? 0,
-        target_state: String(c.target_state || ""),
+        target_state: isHealthCond(c) ? "" : String(c.target_state || ""),
       }))
     : [];
+  const hasOff = form.conditions.some((c) => c.value_type === "unavailable");
+  const hasUnk = form.conditions.some((c) => c.value_type === "unknown");
+  if (form.watch_offline && !hasOff) {
+    form.conditions.push({ attribute: "", value_type: "unavailable", threshold: Number(form.offline_mins || 30), target_state: "" });
+  }
+  if (form.watch_unknown && !hasUnk) {
+    form.conditions.push({ attribute: "", value_type: "unknown", threshold: Number(form.unknown_mins || 30), target_state: "" });
+  }
   form.repeat = !form.repeat || form.repeat === "global" ? "30m" : form.repeat;
   form.send_resolved = form.send_resolved !== false;
-  form.watch_offline = Boolean(form.watch_offline);
+  form.watch_offline = false;
   form.offline_mins = Number(form.offline_mins || 30);
-  form.watch_unknown = Boolean(form.watch_unknown);
+  form.watch_unknown = false;
   form.unknown_mins = Number(form.unknown_mins || 30);
   form.schedule_enabled = Boolean(form.schedule_enabled);
   form.schedule_days = Array.isArray(form.schedule_days)
@@ -352,8 +377,8 @@ export function validateDraft(form) {
     errors.target = "Select at least one sensor or entity to watch.";
   }
   const conds = form.conditions || [];
-  if (!conds.length && !form.watch_offline && !form.watch_unknown) {
-    errors.conditions = "Add at least one trigger condition or enable Offline / Unknown monitoring.";
+  if (!conds.length) {
+    errors.conditions = "Add at least one trigger condition.";
   }
   if (form.schedule_enabled && !(form.schedule_days || []).length) {
     errors.schedule_days = "Select at least one active day.";
@@ -375,12 +400,21 @@ export function normalizeForSave(form, snapshot) {
   const active = activeDeviceSet(snapshot);
   const map = entityMap(snapshot);
   const entities = [...new Set((form.entities || []).map((s) => String(s).trim()).filter(Boolean))];
-  const conditions = (form.conditions || []).map((c) => ({
-    attribute: String(c.attribute || "").trim(),
-    value_type: c.value_type || "numeric_above",
-    threshold: Number(c.threshold || 0),
-    target_state: String(c.target_state || "").trim(),
-  }));
+  const conditions = (form.conditions || []).map((c) =>
+    isHealthCond(c)
+      ? {
+          attribute: "",
+          value_type: c.value_type,
+          threshold: Math.max(0, Number(c.threshold || 0)),
+          target_state: "",
+        }
+      : {
+          attribute: String(c.attribute || "").trim(),
+          value_type: c.value_type || "numeric_above",
+          threshold: Number(c.threshold || 0),
+          target_state: String(c.target_state || "").trim(),
+        }
+  );
 
   let name = String(form.name || "").trim();
   if (!name) {
@@ -395,9 +429,9 @@ export function normalizeForSave(form, snapshot) {
     entities,
     conditions,
     hysteresis: Math.max(0, Number(form.hysteresis || 0)),
-    watch_offline: Boolean(form.watch_offline),
+    watch_offline: false,
     offline_mins: Number(form.offline_mins || 30),
-    watch_unknown: Boolean(form.watch_unknown),
+    watch_unknown: false,
     unknown_mins: Number(form.unknown_mins || 30),
     schedule_enabled: Boolean(form.schedule_enabled),
     schedule_days: ALL_WEEKDAYS.filter((d) => (form.schedule_days || []).includes(d)),
@@ -412,6 +446,14 @@ export function normalizeForSave(form, snapshot) {
 }
 
 function formatCondText(c, snapshot, entities) {
+  if (c.value_type === "unavailable") {
+    const mins = Math.max(0, Number(c.threshold || 0));
+    return mins > 0 ? `Offline > ${mins}m` : "Goes Offline";
+  }
+  if (c.value_type === "unknown") {
+    const mins = Math.max(0, Number(c.threshold || 0));
+    return mins > 0 ? `Unknown > ${mins}m` : "Becomes Unknown";
+  }
   const u = inferUnitForCondition(snapshot, entities, c);
   const fld = c.attribute ? `${c.attribute} ` : "";
   if (c.value_type === "numeric_above") return `${fld}> ${c.threshold ?? 0}${u}`;
@@ -426,8 +468,12 @@ export function shortSummary(alert, snapshot) {
   const ents = alert.entities || [];
 
   const parts = (alert.conditions || []).map((c) => formatCondText(c, snapshot, ents));
-  if (alert.watch_offline) parts.push(`Offline > ${alert.offline_mins || 30}m`);
-  if (alert.watch_unknown) parts.push(`Unknown > ${alert.unknown_mins || 30}m`);
+  if (alert.watch_offline && !(alert.conditions || []).some((c) => c.value_type === "unavailable")) {
+    parts.push(`Offline > ${alert.offline_mins || 30}m`);
+  }
+  if (alert.watch_unknown && !(alert.conditions || []).some((c) => c.value_type === "unknown")) {
+    parts.push(`Unknown > ${alert.unknown_mins || 30}m`);
+  }
   const schedTxt = alert.schedule_enabled ? formatScheduleSummary(alert) : "";
   const condStr = (parts.length ? parts.join(" or ") : "No conditions") + (schedTxt ? ` · ${schedTxt}` : "");
 
@@ -452,6 +498,14 @@ export function buildHumanSummary(form, snapshot) {
         : `any of ${ents.length} sensors`;
 
   const condParts = (form.conditions || []).map((c) => {
+    if (c.value_type === "unavailable") {
+      const mins = Math.max(0, Number(c.threshold || 0));
+      return mins > 0 ? `is offline > ${mins}m` : "goes offline";
+    }
+    if (c.value_type === "unknown") {
+      const mins = Math.max(0, Number(c.threshold || 0));
+      return mins > 0 ? `is unknown > ${mins}m` : "becomes unknown";
+    }
     const u = inferUnitForCondition(snapshot, ents, c);
     const fld = c.attribute ? `${c.attribute} ` : "";
     if (c.value_type === "numeric_above") return `${fld}goes above ${c.threshold ?? 0}${u}`;
@@ -460,14 +514,17 @@ export function buildHumanSummary(form, snapshot) {
     if (c.value_type === "binary_off") return `${fld}turns OFF`;
     return `${fld}matches "${c.target_state || "?"}"`;
   });
-  if (form.watch_offline) condParts.push(`is offline > ${form.offline_mins || 30}m`);
-  if (form.watch_unknown) condParts.push(`is unknown > ${form.unknown_mins || 30}m`);
+  if (form.watch_offline && !(form.conditions || []).some((c) => c.value_type === "unavailable")) {
+    condParts.push(`is offline > ${form.offline_mins || 30}m`);
+  }
+  if (form.watch_unknown && !(form.conditions || []).some((c) => c.value_type === "unknown")) {
+    condParts.push(`is unknown > ${form.unknown_mins || 30}m`);
+  }
 
   const condText = condParts.length ? condParts.join(" OR ") : "no condition configured";
   const pickedDevs = (form.devices || []).filter((s) => active.has(s));
   const devNames = pickedDevs.map((s) => devices.find((d) => d.service === s)?.label || s);
-  const healthOnly = !(form.conditions || []).length;
-  const delayTxt = healthOnly ? "" : form.delay === "0s" ? "immediately" : `after ${form.delay || "5m"}`;
+  const delayTxt = form.delay === "0s" ? "immediately" : `after ${form.delay || "5m"}`;
 
   return {
     targetText,

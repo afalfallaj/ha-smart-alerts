@@ -465,10 +465,11 @@ class SmartAlertsV3Tests(unittest.TestCase):
             hass._states["sensor.s_unk"] = FakeState("sensor.s_unk", "unknown", friendly_name="Unk Sensor")
             store = SmartAlertsStore(hass)
             await store.async_load()
-            store.settings["mute_all"] = True
+            store.settings["mute_all"] = False
+            store.settings["startup_grace_secs"] = 0
 
-            # Health-only rule (0 value conditions): offline only -> ignores "unknown"
-            await store.async_upsert_alert({
+            # 1) Legacy watch_offline flag auto-migrates into 'unavailable' condition on save
+            off_cfg, _ = await store.async_upsert_alert({
                 "id": "off_only",
                 "name": "Offline",
                 "entities": ["sensor.s_off", "sensor.s_unk"],
@@ -476,22 +477,46 @@ class SmartAlertsV3Tests(unittest.TestCase):
                 "watch_offline": True,
                 "offline_mins": 10,
                 "watch_unknown": False,
+                "delay": "0s",
+                "devices": ["notify.mobile_app_phone_ios"],
             })
-            # Unknown-only rule -> ignores "unavailable"
+            self.assertEqual(off_cfg["conditions"][0]["value_type"], "unavailable")
+            self.assertEqual(off_cfg["conditions"][0]["threshold"], 10.0)
+            self.assertFalse(off_cfg["watch_offline"])
+
+            # 2) Direct 'unknown' condition with 10m grace -> ignores "unavailable"
             await store.async_upsert_alert({
                 "id": "unk_only",
                 "name": "Unknown",
                 "entities": ["sensor.s_off", "sensor.s_unk"],
-                "conditions": [],
-                "watch_offline": False,
-                "watch_unknown": True,
-                "unknown_mins": 10,
+                "conditions": [{"attribute": "", "value_type": "unknown", "threshold": 10.0, "target_state": ""}],
+                "delay": "0s",
+            })
+
+            # 3) Immediate offline condition (threshold=0) WITH 5m phone delay -> active immediately, push deferred
+            hass._states["sensor.s_now"] = FakeState("sensor.s_now", "unavailable", friendly_name="Instant Off")
+            await store.async_upsert_alert({
+                "id": "off_delayed_push",
+                "name": "Offline Delayed Push",
+                "entities": ["sensor.s_now"],
+                "conditions": [{"attribute": "", "value_type": "unavailable", "threshold": 0.0, "target_state": ""}],
+                "delay": "5m",
+                "devices": ["notify.mobile_app_phone_ios"],
             })
 
             engine = SmartAlertsEngine(hass, store)
             await engine.async_start()
+            await asyncio.sleep(0)
 
-            # Backdate timers past 10m grace
+            # off_delayed_push is immediately active on dashboard, but push waits for 5m delay (push_timer set, no push yet)
+            est_now = engine.runtime["off_delayed_push"].entities["sensor.s_now"]
+            self.assertTrue(est_now.active)
+            self.assertTrue(est_now.offline_triggered)
+            self.assertEqual(est_now.reason, "Unavailable / Offline")
+            self.assertIsNotNone(est_now.push_timer)
+            self.assertEqual(len(hass.service_calls), 0)
+
+            # Backdate timers past 10m grace for off_only & unk_only
             for aid in ("off_only", "unk_only"):
                 for est in engine.runtime[aid].entities.values():
                     if est.offline_since is not None:
@@ -593,6 +618,30 @@ class SmartAlertsV3Tests(unittest.TestCase):
             })
             self.assertTrue(is_new)
             self.assertEqual(clean["id"], "low_batteries")
+            self.assertEqual(clean["conditions"][0]["value_type"], "unavailable")
+            self.assertEqual(clean["conditions"][0]["threshold"], 30.0)
+
+            # Stored v2 alert with legacy watch_offline / watch_unknown auto-migrates on async_load()
+            store._store._data = {
+                "settings": dict(DEFAULT_SETTINGS),
+                "alerts": [{
+                    "id": "legacy_health",
+                    "name": "Legacy",
+                    "entities": ["sensor.a"],
+                    "conditions": [],
+                    "watch_offline": True,
+                    "offline_mins": 15,
+                    "watch_unknown": True,
+                    "unknown_mins": 60,
+                }],
+                "runtime": {},
+                "history": [],
+            }
+            await store.async_load()
+            loaded_types = {c["value_type"]: c["threshold"] for c in store.alerts[0]["conditions"]}
+            self.assertEqual(loaded_types, {"unavailable": 15.0, "unknown": 60.0})
+            self.assertFalse(store.alerts[0]["watch_offline"])
+            self.assertFalse(store.alerts[0]["watch_unknown"])
 
         asyncio.run(_run())
 
@@ -626,9 +675,7 @@ class SmartAlertsV3Tests(unittest.TestCase):
                 "id": "offline_sensors",
                 "name": "Offline",
                 "entities": ["sensor.door_lock"],
-                "conditions": [],
-                "watch_offline": True,
-                "offline_mins": 30,
+                "conditions": [{"attribute": "", "value_type": "unavailable", "threshold": 30.0, "target_state": ""}],
                 "devices": [],
             })
 
@@ -665,13 +712,13 @@ class SmartAlertsV3Tests(unittest.TestCase):
             off_est.offline_since -= 900  # 15 minutes ago
 
             off_10 = dict(off_cfg)
-            off_10["offline_mins"] = 10
+            off_10["conditions"] = [{"attribute": "", "value_type": "unavailable", "threshold": 10.0, "target_state": ""}]
             await engine.async_save_alert(off_10)
             self.assertTrue(off_est.active)
             self.assertEqual(off_est.reason, "Unreachable > 10m")
 
             off_30 = dict(off_cfg)
-            off_30["offline_mins"] = 30
+            off_30["conditions"] = [{"attribute": "", "value_type": "unavailable", "threshold": 30.0, "target_state": ""}]
             await engine.async_save_alert(off_30)
             self.assertFalse(off_est.active)
 

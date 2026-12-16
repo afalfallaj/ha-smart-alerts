@@ -679,8 +679,7 @@ class SmartAlertsPanel extends HTMLElement {
       this._patchEditorPreserveScroll();
     } else if (act === "cond-del") {
       const idx = parseInt(el.dataset.idx, 10);
-      const anyHealth = Boolean(form.watch_offline || form.watch_unknown);
-      if (form.conditions.length > 1 || anyHealth) {
+      if (form.conditions.length > 1) {
         form.conditions.splice(idx, 1);
         draft.errors = {};
         this._patchEditorPreserveScroll();
@@ -876,8 +875,24 @@ class SmartAlertsPanel extends HTMLElement {
     if (target.dataset.condVtype !== undefined) {
       const idx = parseInt(target.dataset.condVtype, 10);
       if (form.conditions[idx]) {
-        form.conditions[idx].value_type = target.value;
+        const nextType = target.value;
+        form.conditions[idx].value_type = nextType;
+        if (nextType === "unavailable" || nextType === "unknown") {
+          form.conditions[idx].attribute = "";
+          form.conditions[idx].customAttr = false;
+          form.conditions[idx].target_state = "";
+          form.conditions[idx].threshold = 0;
+        }
         this._patchEditorPreserveScroll();
+      }
+      return;
+    }
+
+    if (target.dataset.condGrace !== undefined) {
+      const idx = parseInt(target.dataset.condGrace, 10);
+      if (form.conditions[idx]) {
+        form.conditions[idx].threshold = Math.max(0, parseInt(target.value, 10) || 0);
+        this._patchLiveSummary();
       }
       return;
     }
